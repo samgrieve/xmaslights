@@ -13,7 +13,7 @@ Built to be used in a dark car on a phone: big buttons, a dark theme and very li
 - **Map** of every stop, numbered in route order, with a "where am I" button.
 - **Secret scoring.** Each person scores every display 1–10 for Sparkle, Creativity, Wow factor and Festive spirit (you can change the categories). Scores stay hidden until everyone has voted, then you hit **🥁 Reveal** for a drumroll-and-confetti reveal.
 - **Golden Bauble ceremony 🏅**: everyone gets one Golden Bauble for the whole tour. Each person secretly gives it to their favourite house from the ones they scored, and can change their mind as often as they like. When everyone has picked, reveal them together: drumroll, then one by one "Ellie's Golden Bauble goes to…", and the house with the most is crowned **People's Choice**. A tie goes to whichever tied house got the higher average score from the judges (a stop's scores only count once they've been revealed there), and if those are level too, they share it. You can get to it from the home screen at any point, and it still works after the tour is marked finished, so you can do it over hot chocolate at home.
-- **Photos** at each stop, saved to a yearly album.
+- **Photos** at each stop, saved to a yearly album. A grown-up can switch uploads off (**Admin → Settings**) to spare a small server; photos already taken stay viewable.
 
 **Games and challenges**
 - **Lights Bingo**: everyone gets their own random 5×5 card of things to spot (inflatable snowman, Santa stuck in a chimney…).
@@ -28,7 +28,7 @@ Built to be used in a dark car on a phone: big buttons, a dark theme and very li
 - **History & Hall of Fame** across years, a **profile and trophy cabinet** for each person, and each house remembers how it scored in earlier years ("↺ Seen before: 2025 — 8.4").
 
 **Admin (grown-ups)**
-- Create people with an emoji avatar and colour. Kids log in by tapping their face and typing a PIN; grown-ups use a password.
+- Create people with an emoji avatar and colour. Grown-ups always log in with a password. Kids just tap their face, unless you switch on **Needs a PIN** for them, then they type a 4–8 digit PIN too. Without a PIN, anyone who can open the app can log in as that child, so switch it on if the app is reachable from the internet and that matters to you.
 - **📱 Pass the phone**: a grown-up can switch who they're playing as, so a child without a phone can still score and play.
 - Create a tour each year, **paste the list** straight from the news site, **bring back last year's houses**, look up map pins automatically, and **reorder the stops into the shortest route**.
 - Download a backup of everything.
@@ -106,7 +106,7 @@ Everything lives in `DATA_DIR`. Copy that folder to back up. **Admin → Backup*
 
 ## Setting up a tour
 
-1. **Admin → People**: add everyone, with a PIN for each child.
+1. **Admin → People**: add everyone. Switch on a PIN for any child who needs one.
 2. **Admin → Tours → New tour** for this year. Paste the news article link if you like.
 3. **📋 Paste a list**: copy the houses from the article, one per line. These all work:
    ```

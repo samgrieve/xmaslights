@@ -39,6 +39,7 @@ test('upgrading keeps Golden Baubles given before the ceremony existed', () => {
     assert.ok(!db.all('PRAGMA table_info(ratings)').some((c) => c.name === 'golden'), 'old column removed');
     const revealed = Object.fromEntries(db.all('SELECT id, baubles_revealed FROM tours').map((t) => [t.id, t.baubles_revealed]));
     assert.deepEqual(revealed, { 1: 1, 2: 0 }, 'finished tours are already revealed; the current one gets a ceremony');
+    assert.ok(db.all('SELECT pin_required FROM users').every((u) => u.pin_required === 1), 'existing PINs stay switched on');
     db.close();
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

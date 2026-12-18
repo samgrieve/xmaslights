@@ -23,6 +23,30 @@ const STATUS_LABEL = { planning: '📝 Planning', active: '🚗 Tour night', fin
 
 // ------------------------------------------------------------------ home ----
 
+function AppSettings() {
+  const s = useStore();
+  const [busy, run] = useAction();
+  const on = s.boot.photoUploads;
+  const toggle = () =>
+    run(async () => {
+      await api.put('/settings', { photoUploads: !on });
+      await refreshBoot();
+    }, { success: on ? '📷 Photo uploads switched off' : '📷 Photo uploads switched on' });
+  return html`<div class="card">
+    <h2>⚙️ Settings</h2>
+    <label class="check">
+      <input type="checkbox" checked=${on} disabled=${busy} onChange=${toggle} />
+      <span>📷 Photo uploads
+        <div class="muted small">
+          ${on
+            ? 'Everyone can add photos at each stop.'
+            : 'Switched off: nobody can upload photos. Photos already in the album can still be seen.'}
+        </div>
+      </span>
+    </label>
+  </div>`;
+}
+
 export function AdminHome() {
   const s = useStore();
   const q = useApi(async () => {
@@ -93,6 +117,8 @@ export function AdminHome() {
             </form>
           </div>
 
+          <${AppSettings} />
+
           <div class="card">
             <h2>💾 Backup</h2>
             <p class="muted small">Download everything (tours, scores, games) as a file. Photos live in the server's data folder.</p>
@@ -114,18 +140,22 @@ function PersonModal({ person, onClose, onSaved }) {
     color: person?.color || '#06d6a0',
     is_admin: person?.is_admin || false,
     active: person ? person.active : true,
+    pin_required: person?.pin_required || false,
     secret: '',
   });
   const [busy, run] = useAction();
   const set = (k, v) => setForm({ ...form, [k]: v });
   const promoting = form.is_admin && !person?.is_admin;
-  const needSecret = isNew || promoting;
+  const demoting = !form.is_admin && !!person?.is_admin;
+  // Grown-ups always have a password; a child's PIN is optional.
+  const askSecret = form.is_admin || form.pin_required;
+  const needSecret = form.is_admin ? isNew || promoting : isNew || demoting || !person?.has_pin;
 
   const save = (e) => {
     e.preventDefault();
     run(async () => {
       const body = { ...form };
-      if (!body.secret) delete body.secret;
+      if (!body.secret || !askSecret) delete body.secret;
       if (isNew) await api.post('/users', body);
       else await api.put(`/users/${person.id}`, body);
       onSaved();
@@ -143,7 +173,18 @@ function PersonModal({ person, onClose, onSaved }) {
       <label class="check"><input type="checkbox" checked=${form.is_admin} onChange=${(e) => set('is_admin', e.target.checked)} />
         <span>Grown-up (admin)<div class="muted small">Can manage tours and people, and play for others on one phone.</div></span>
       </label>
-      <label class="field"><span>${form.is_admin ? 'Password (6+ characters)' : 'PIN (4–8 digits)'}${!needSecret ? ' — leave blank to keep the current one' : ''}</span>
+      ${!form.is_admin &&
+      html`<label class="check"><input type="checkbox" checked=${form.pin_required} onChange=${(e) => set('pin_required', e.target.checked)} />
+        <span>Needs a PIN to log in
+          <div class="muted small">
+            ${form.pin_required
+              ? 'They type a 4–8 digit PIN after tapping their face.'
+              : 'They just tap their face to log in. Anyone who can open the app could log in as them.'}
+          </div>
+        </span>
+      </label>`}
+      ${askSecret &&
+      html`<label class="field"><span>${form.is_admin ? 'Password (6+ characters)' : 'PIN (4–8 digits)'}${!needSecret ? ' — leave blank to keep the current one' : ''}</span>
         ${form.is_admin
           ? html`<input
               key="password"
@@ -166,7 +207,7 @@ function PersonModal({ person, onClose, onSaved }) {
               value=${form.secret}
               onInput=${(e) => set('secret', e.target.value)}
             />`}
-      </label>
+      </label>`}
       ${!isNew &&
       html`<label class="check"><input type="checkbox" checked=${form.active} onChange=${(e) => set('active', e.target.checked)} />
         <span>Active<div class="muted small">Untick to hide someone from the login screen. Their history is kept.</div></span>
@@ -180,7 +221,7 @@ export function AdminPeople() {
   const q = useApi(() => api.get('/users'), []);
   const [editing, setEditing] = useState(undefined);
   return html`<${Page} title="👪 People" back="/admin" actions=${html`<button class="btn small primary" onClick=${() => setEditing(null)}>+ Add</button>`}>
-    <p class="muted">Everyone gets their own login (a PIN for kids) so their scores and trophies follow them year after year.</p>
+    <p class="muted">Everyone gets their own login so their scores and trophies follow them year after year. Grown-ups use a password; kids just tap their face, or type a PIN if you switch one on for them.</p>
     <${Loaded} q=${q}>
       ${(d) => html`<div class="list">
         ${d.users.map(
@@ -188,7 +229,11 @@ export function AdminPeople() {
             <${Avatar} user=${u} dim=${!u.active} />
             <div class="grow"><div class="title">${u.name}</div>
               <div class="row" style="gap:6px;margin-top:4px">
-                ${u.is_admin && html`<span class="chip gold">Grown-up</span>`}
+                ${u.is_admin
+                  ? html`<span class="chip gold">Grown-up</span>`
+                  : u.pin_required
+                    ? html`<span class="chip">🔢 PIN</span>`
+                    : html`<span class="chip">👆 No PIN</span>`}
                 ${!u.active && html`<span class="chip">Inactive</span>`}
               </div>
             </div>
