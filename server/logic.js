@@ -17,6 +17,7 @@ export function parseTour(row) {
     geo_hint: row.geo_hint,
     categories: JSON.parse(row.categories),
     bingo_items: JSON.parse(row.bingo_items),
+    baubles_revealed: !!row.baubles_revealed,
     created_at: row.created_at,
   };
 }
@@ -226,6 +227,57 @@ export function guessWinners(db, tourId, challengeId = null) {
   return winners;
 }
 
+// ------------------------------------------------------ Golden Baubles ----
+
+// Everyone gets one Golden Bauble per tour for their favourite house. Picks
+// stay secret until the ceremony reveals them all together.
+export function baubleState(db, tour, actorId) {
+  const participants = getParticipants(db, tour.id);
+  const raters = new Set(
+    db
+      .all('SELECT DISTINCT r.user_id FROM ratings r JOIN stops s ON s.id = r.stop_id WHERE s.tour_id = ?', [tour.id])
+      .map((r) => r.user_id),
+  );
+  // Only people who scored at least one house can pick, so nobody waits on
+  // someone who stayed at home.
+  const eligible = participants.filter((p) => raters.has(p.id)).map((p) => p.id);
+  const picks = db.all(
+    `SELECT g.user_id, g.stop_id, p.name, p.id AS place_id FROM golden_baubles g
+     JOIN stops s ON s.id = g.stop_id JOIN places p ON p.id = s.place_id JOIN users u ON u.id = g.user_id
+     WHERE g.tour_id = ? ORDER BY u.name COLLATE NOCASE`,
+    [tour.id],
+  );
+  const picked = picks.map((p) => p.user_id);
+  const mine = picks.find((p) => p.user_id === actorId);
+  const revealed = !!tour.baubles_revealed;
+
+  let tally = null;
+  let winners = null;
+  if (revealed) {
+    const byStop = new Map();
+    for (const p of picks) {
+      const row = byStop.get(p.stop_id) || { stop_id: p.stop_id, place_id: p.place_id, name: p.name, count: 0, from: [] };
+      row.count++;
+      row.from.push(p.user_id);
+      byStop.set(p.stop_id, row);
+    }
+    tally = [...byStop.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    winners = tally.filter((t) => t.count === tally[0]?.count);
+  }
+
+  return {
+    revealed,
+    eligible,
+    picked,
+    allPicked: eligible.length > 0 && eligible.every((id) => picked.includes(id)),
+    canPick: raters.has(actorId),
+    mine: mine ? { stop_id: mine.stop_id, name: mine.name } : null,
+    picks: revealed ? picks.map((p) => ({ user_id: p.user_id, stop_id: p.stop_id, name: p.name })) : null,
+    tally,
+    winners,
+  };
+}
+
 // Rankings of displays and the fun end-of-night awards for one tour. Only
 // revealed scores count, so nothing secret leaks through the leaderboard.
 export function tourStats(db, tourId) {
@@ -242,6 +294,10 @@ export function tourStats(db, tourId) {
     `SELECT r.* FROM ratings r JOIN stops s ON s.id = r.stop_id WHERE s.tour_id = ? AND s.revealed = 1`,
     [tourId],
   );
+  const baubles = tour.baubles_revealed
+    ? db.all('SELECT stop_id, COUNT(*) AS n FROM golden_baubles WHERE tour_id = ? GROUP BY stop_id', [tourId])
+    : [];
+  const goldenByStop = new Map(baubles.map((b) => [b.stop_id, b.n]));
   const ratingsByStop = new Map();
   for (const r of ratings) {
     r.scores = JSON.parse(r.scores);
@@ -266,7 +322,7 @@ export function tourStats(db, tourId) {
         address: s.address,
         avg: roundTo(mean(rs.map((r) => r.overall)), 2),
         count: rs.length,
-        golden: rs.filter((r) => r.golden).length,
+        golden: goldenByStop.get(s.id) || 0,
         spread: stdDev(rs.map((r) => r.overall)),
         categories,
       };
@@ -279,15 +335,26 @@ export function tourStats(db, tourId) {
     const winners = userIds.map((id) => userById.get(id)).filter(Boolean);
     if (winners.length) awards.push({ emoji, title, type: 'user', winners, detail });
   };
-  const stopAward = (emoji, title, d, detail) => {
-    if (d) awards.push({ emoji, title, type: 'stop', stop: { id: d.stop_id, name: d.name, place_id: d.place_id }, detail });
+  const stopAward = (emoji, title, list, detail) => {
+    const winners = (Array.isArray(list) ? list : [list]).filter(Boolean);
+    if (winners.length) {
+      awards.push({
+        emoji,
+        title,
+        type: 'stop',
+        stops: winners.map((d) => ({ id: d.stop_id ?? d.id, name: d.name, place_id: d.place_id })),
+        detail,
+      });
+    }
   };
 
   stopAward('🏆', 'Best Display', displays[0], displays[0] && `${displays[0].avg.toFixed(1)} average from ${displays[0].count} judge${displays[0].count > 1 ? 's' : ''}`);
 
-  const goldenTop = [...displays].sort((a, b) => b.golden - a.golden)[0];
-  if (goldenTop && goldenTop.golden > 0) {
-    stopAward('🏅', "People's Choice", goldenTop, `${goldenTop.golden} Golden Bauble${goldenTop.golden > 1 ? 's' : ''}`);
+  // Golden Baubles only count once the ceremony has revealed them.
+  if (baubles.length) {
+    const max = Math.max(...baubles.map((b) => b.n));
+    const tops = baubles.filter((b) => b.n === max).map((b) => stops.find((s) => s.id === b.stop_id));
+    stopAward('🏅', "People's Choice", tops, `${max} Golden Bauble${max > 1 ? 's' : ''}${tops.length > 1 ? ' each' : ''}`);
   }
 
   for (const c of tour.categories) {

@@ -46,6 +46,45 @@ export function NextStopCard({ stop, onChange }) {
   </div>`;
 }
 
+// Golden Bauble ceremony: a quiet reminder during the tour, a big invitation
+// once the last stop is done, and the People's Choice once it's revealed.
+function BaubleCard({ b, href, prominent }) {
+  const link = 'text-decoration:none;color:inherit';
+  if (b.revealed) {
+    if (!b.winners?.length) return null;
+    return html`<a class="card gold row" href=${href} style=${link}>
+      <div style="font-size:36px">🏅</div>
+      <div class="grow">
+        <div class="kicker">People's Choice</div>
+        <div class="bold">${b.winners.map((w) => w.name).join(' & ')}</div>
+      </div>
+      <span class="muted" style="font-size:24px">›</span>
+    </a>`;
+  }
+  if (!b.eligible && !b.canPick) return null;
+  const status = !b.canPick
+    ? 'Score a house to join in'
+    : `${b.mine ? '🤐 Yours is sealed · ' : ''}${b.picked} of ${b.eligible} picked`;
+  if (prominent) {
+    return html`<div class="card gold center">
+      <div style="font-size:52px">🏅</div>
+      <h2>Golden Bauble ceremony</h2>
+      <p>${b.allPicked ? 'Everyone has picked. Time for the big reveal!' : 'Everyone picks their favourite house in secret, then you reveal them all together.'}</p>
+      <p class="muted small bold">${status}</p>
+      <a class="btn gold big mt" href=${href}>${b.allPicked ? '🥁 To the reveal!' : b.mine ? '🏅 Open the ceremony' : '🏅 Pick my favourite'}</a>
+    </div>`;
+  }
+  return html`<a class="card row" href=${href} style=${link}>
+    <div style="font-size:36px">🏅</div>
+    <div class="grow">
+      <div class="kicker">Golden Bauble</div>
+      <div class="bold">${b.mine ? 'Your favourite is sealed' : 'Save it for your favourite house'}</div>
+      <div class="muted small">${status}. Pick or change any time before the reveal.</div>
+    </div>
+    <span class="muted" style="font-size:24px">›</span>
+  </a>`;
+}
+
 export function Home({ tourId }) {
   const s = useStore();
   const q = useApi(() => api.get(`/tours/${tourId}/summary`), [tourId]);
@@ -56,6 +95,9 @@ export function Home({ tourId }) {
     ${(d) => {
       const { tour } = d;
       const noStops = d.progress.length === 0;
+      const b = d.baubles;
+      const ceremonyDue = !b.revealed && (b.eligible > 0 || b.canPick);
+      const ceremony = `#/baubles${tour.is_active ? '' : `?tour=${tour.id}`}`;
       return html`
         <div class="card hero" style="margin-top:14px">
           <div class="row between">
@@ -112,9 +154,15 @@ export function Home({ tourId }) {
             html`<div class="card green center">
               <div style="font-size:48px">🎉</div>
               <h2>That's every stop!</h2>
-              <p>What a night. Time to find out who won.</p>
-              <a class="btn gold mt" href="#/scores?tab=awards">🏆 See the awards</a>
+              ${ceremonyDue
+                ? html`<p>What a night. Now for the Golden Bauble ceremony, then find out who won.</p>
+                    <a class="btn gold big mt" href=${ceremony}>🏅 Start the ceremony</a>
+                    <div class="mt"><a class="small bold" href="#/scores?tab=awards">Skip to the awards ›</a></div>`
+                : html`<p>What a night. Time to find out who won.</p>
+                    <a class="btn gold mt" href="#/scores?tab=awards">🏆 See the awards</a>`}
             </div>`}
+
+        ${tour.status === 'finished' && ceremonyDue && html`<${BaubleCard} b=${b} href=${ceremony} prominent />`}
 
         <div class="grid2">
           <a class="card tight" href="#/bingo" style="text-decoration:none;color:inherit;margin:0">
@@ -139,6 +187,8 @@ export function Home({ tourId }) {
           </a>
         </div>
 
+        ${d.next && !b.revealed && html`<${BaubleCard} b=${b} href=${ceremony} />`}
+
         ${d.players.some((p) => p.total > 0) &&
         html`<div class="card">
           <div class="row between"><h2>🏆 Points</h2><a class="small bold" href="#/scores">All scores ›</a></div>
@@ -153,6 +203,8 @@ export function Home({ tourId }) {
             )}
           </div>
         </div>`}
+
+        ${b.revealed && html`<${BaubleCard} b=${b} href=${ceremony} />`}
 
         ${d.best &&
         html`<a class="card row" href=${`#/stop/${d.best.stop_id}`} style="text-decoration:none;color:inherit">

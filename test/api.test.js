@@ -160,6 +160,7 @@ describe('tours and stops', () => {
   test('copying stops from another year skips ones already there', async () => {
     const r = ok(await dad.post(`/tours/${ids.tour}/stops/copy`, { fromTourId: ids.tour2025 }));
     assert.equal(r.added, 1);
+    ids.frost = ok(await dad.get(`/tours/${ids.tour}/stops`)).stops[2].id;
   });
 
   test('only admins edit stops', async () => {
@@ -172,7 +173,7 @@ describe('scoring', () => {
   const scores = (n) => ({ sparkle: n, creativity: n, wow: n, festive: n });
 
   test('scores are secret until revealed', async () => {
-    ok(await ellie.put(`/stops/${ids.holly}/rating`, { scores: scores(9), comment: 'Wow', golden: true }));
+    ok(await ellie.put(`/stops/${ids.holly}/rating`, { scores: scores(9), comment: 'Wow' }));
     let d = ok(await sam.get(`/stops/${ids.holly}`));
     assert.deepEqual(d.voted, [ids.ellie]);
     assert.equal(d.ratings.length, 0, "Sam can't see Ellie's score");
@@ -193,7 +194,7 @@ describe('scoring', () => {
     d = ok(await sam.get(`/stops/${ids.holly}`));
     assert.equal(d.ratings.length, 3);
     assert.equal(d.summary.avg, 7.33);
-    assert.equal(d.summary.golden, 1);
+    assert.equal(d.summary.golden, 0, 'no Golden Baubles until the ceremony');
   });
 
   test('every category needs a 1–10 score', async () => {
@@ -203,11 +204,8 @@ describe('scoring', () => {
     assert.equal(r2.status, 400);
   });
 
-  test('only one Golden Bauble per player per tour', async () => {
-    ok(await ellie.put(`/stops/${ids.elf}/rating`, { scores: scores(7), golden: true }));
-    const holly = ok(await ellie.get(`/stops/${ids.holly}`));
-    assert.equal(holly.ratings.find((r) => r.user_id === ids.ellie).golden, false);
-    assert.equal(ok(await ellie.get(`/stops/${ids.elf}`)).myGolden.id, ids.elf);
+  test('scoring the next house', async () => {
+    ok(await ellie.put(`/stops/${ids.elf}/rating`, { scores: scores(7) }));
   });
 
   test('grown-ups can pass the phone; kids cannot', async () => {
@@ -305,6 +303,65 @@ describe('games and points', () => {
   });
 });
 
+describe('Golden Bauble ceremony', () => {
+  const peoplesChoice = (board) => board.awards.find((a) => a.title === "People's Choice");
+
+  test('picks are secret, only for houses you scored, and can change', async () => {
+    assert.equal((await ellie.put(`/tours/${ids.tour}/baubles`, { stopId: ids.frost })).status, 400, 'not scored');
+    let b = ok(await ellie.put(`/tours/${ids.tour}/baubles`, { stopId: ids.holly }));
+    assert.equal(b.mine.stop_id, ids.holly);
+    b = ok(await ellie.put(`/tours/${ids.tour}/baubles`, { stopId: ids.elf }));
+    assert.equal(b.mine.stop_id, ids.elf, 'moving your bauble');
+    assert.deepEqual(b.options.map((o) => o.stop_id), [ids.holly, ids.elf], 'your houses, best first');
+
+    const s = ok(await sam.get(`/tours/${ids.tour}/baubles`));
+    assert.deepEqual(s.picked, [ids.ellie], 'Sam can see Ellie has picked…');
+    assert.equal(s.mine, null);
+    assert.equal(s.picks, null, '…but not what');
+    assert.equal(s.tally, null);
+    assert.equal(s.eligible.length, 3);
+    assert.equal(s.allPicked, false);
+    assert.equal(ok(await sam.get(`/stops/${ids.elf}`)).myGolden, null);
+    assert.equal(ok(await ellie.get(`/stops/${ids.elf}`)).myGolden.id, ids.elf);
+    assert.ok(ok(await sam.get(`/stops/${ids.holly}`)).ratings.every((r) => !r.golden));
+    assert.equal(peoplesChoice(ok(await sam.get(`/tours/${ids.tour}/leaderboard`))), undefined);
+
+    assert.equal((await ellie.put(`/tours/${ids.tour}/baubles`, { stopId: ids.holly, as: ids.sam })).status, 403);
+    assert.equal((await dad.post(`/tours/${ids.tour2025}/baubles/reveal`)).status, 400, 'nothing to reveal');
+  });
+
+  test('the reveal shows every pick and crowns the People\'s Choice', async () => {
+    ok(await dad.put(`/tours/${ids.tour}/baubles`, { stopId: ids.holly, as: ids.sam }));
+    const before = ok(await dad.put(`/tours/${ids.tour}/baubles`, { stopId: ids.holly }));
+    assert.equal(before.allPicked, true);
+    assert.equal(ok(await ellie.get(`/tours/${ids.tour}/summary`)).baubles.allPicked, true);
+
+    const b = ok(await sam.post(`/tours/${ids.tour}/baubles/reveal`));
+    assert.equal(b.revealed, true);
+    assert.equal(b.picks.length, 3);
+    assert.deepEqual(b.tally.map((t) => [t.stop_id, t.count]), [[ids.holly, 2], [ids.elf, 1]]);
+    assert.deepEqual(b.winners.map((w) => w.stop_id), [ids.holly]);
+
+    const award = peoplesChoice(ok(await sam.get(`/tours/${ids.tour}/leaderboard`)));
+    assert.deepEqual(award.stops.map((x) => x.id), [ids.holly]);
+    assert.equal(award.detail, '2 Golden Baubles');
+    const holly = ok(await sam.get(`/stops/${ids.holly}`));
+    assert.equal(holly.summary.golden, 2);
+    assert.equal(holly.ratings.find((r) => r.user_id === ids.dad).golden, true);
+    assert.equal(holly.ratings.find((r) => r.user_id === ids.ellie).golden, false);
+    assert.equal(ok(await ellie.get(`/tours/${ids.tour}/summary`)).baubles.winners[0].id, ids.holly);
+
+    assert.equal((await ellie.put(`/tours/${ids.tour}/baubles`, { stopId: ids.holly })).status, 409, 'too late to change');
+  });
+
+  test('only a grown-up can hide the baubles again', async () => {
+    assert.equal((await ellie.post(`/tours/${ids.tour}/baubles/hide`)).status, 403);
+    assert.equal(ok(await dad.post(`/tours/${ids.tour}/baubles/hide`)).revealed, false);
+    assert.equal(peoplesChoice(ok(await sam.get(`/tours/${ids.tour}/leaderboard`))), undefined);
+    assert.equal(ok(await sam.get(`/tours/${ids.tour}/baubles`)).picks, null);
+  });
+});
+
 describe('photos', () => {
   const png = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -335,6 +392,12 @@ describe('finishing and history', () => {
     assert.equal((await ellie.post(`/tours/${ids.tour}/spots`, { item: 'star' })).status, 409);
   });
 
+  test('the bauble ceremony can still happen after the tour is finished', async () => {
+    ok(await ellie.put(`/tours/${ids.tour}/baubles`, { stopId: ids.holly }));
+    const b = ok(await ellie.post(`/tours/${ids.tour}/baubles/reveal`));
+    assert.deepEqual(b.tally.map((t) => [t.stop_id, t.count]), [[ids.holly, 3]]);
+  });
+
   test('history and profiles roll up every year', async () => {
     const h = ok(await ellie.get('/history'));
     assert.equal(h.tours.length, 2);
@@ -342,6 +405,7 @@ describe('finishing and history', () => {
     const p = ok(await ellie.get(`/users/${ids.ellie}/profile`));
     assert.equal(p.years.length, 2);
     assert.equal(p.years[0].ratings, 2);
+    assert.equal(p.years[0].golden.stop_id, ids.holly);
     const place = ok(await ellie.get(`/places/${ok(await ellie.get(`/stops/${ids.holly}`)).stop.place_id}`));
     assert.equal(place.visits.length, 2);
   });
@@ -356,6 +420,7 @@ describe('finishing and history', () => {
     assert.equal((await ellie.get('/export')).status, 403);
     const dump = ok(await dad.get('/export'));
     assert.ok(Array.isArray(dump.ratings));
+    assert.equal(dump.golden_baubles.length, 3);
     assert.ok(!('secret_hash' in dump.users[0]), 'no password hashes in the backup');
   });
 

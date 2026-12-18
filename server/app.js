@@ -6,6 +6,7 @@ import peopleRoutes from './routes/people.js';
 import tourRoutes from './routes/tours.js';
 import stopRoutes from './routes/stops.js';
 import gameRoutes from './routes/games.js';
+import baubleRoutes from './routes/baubles.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const publicDir = path.join(root, 'public');
@@ -71,6 +72,7 @@ export function createApp({ db, uploadsDir, trustProxy = false }) {
   tourRoutes(api, ctx);
   stopRoutes(api, ctx);
   gameRoutes(api, ctx);
+  baubleRoutes(api, ctx);
 
   api.use((_req, _res, next) => next(new HttpError(404, 'Not found')));
   // eslint-disable-next-line no-unused-vars

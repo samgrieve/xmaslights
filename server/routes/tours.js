@@ -5,6 +5,7 @@ import { DEFAULT_BINGO_ITEMS, DEFAULT_CATEGORIES, POINTS } from '../content/defa
 import {
   TOUR_STATUSES,
   addressKey,
+  baubleState,
   getParticipants,
   getTour,
   parseTour,
@@ -334,8 +335,19 @@ export default function tourRoutes(router, { db, uploadsDir }) {
       tour.id,
       actor.id,
     ]);
+    const b = baubleState(db, tour, actor.id);
+    const peoplesChoice = stats.awards.find((a) => a.title === "People's Choice");
     res.json({
       tour: { ...tour, is_active: tour.id === activeTourId() },
+      baubles: {
+        revealed: b.revealed,
+        canPick: b.canPick,
+        mine: b.mine,
+        picked: b.picked.length,
+        eligible: b.eligible.length,
+        allPicked: b.allPicked,
+        winners: peoplesChoice ? peoplesChoice.stops : null,
+      },
       participants,
       progress: stops.map((s) => s.status),
       next: pick(next),
@@ -417,11 +429,14 @@ export default function tourRoutes(router, { db, uploadsDir }) {
          WHERE s.tour_id = ? AND r.user_id = ?`,
         [t.id, user.id],
       );
-      const golden = db.get(
-        `SELECT p.name, s.id AS stop_id FROM ratings r JOIN stops s ON s.id = r.stop_id JOIN places p ON p.id = s.place_id
-         WHERE s.tour_id = ? AND r.user_id = ? AND r.golden = 1 AND s.revealed = 1`,
-        [t.id, user.id],
-      );
+      // A Golden Bauble stays secret until that tour's ceremony.
+      const golden = t.baubles_revealed
+        ? db.get(
+            `SELECT p.name, s.id AS stop_id FROM golden_baubles g JOIN stops s ON s.id = g.stop_id
+             JOIN places p ON p.id = s.place_id WHERE g.tour_id = ? AND g.user_id = ?`,
+            [t.id, user.id],
+          )
+        : null;
       const favourite = db.get(
         `SELECT p.name, s.id AS stop_id, r.overall FROM ratings r JOIN stops s ON s.id = r.stop_id JOIN places p ON p.id = s.place_id
          WHERE s.tour_id = ? AND r.user_id = ? AND s.revealed = 1 ORDER BY r.overall DESC LIMIT 1`,
@@ -450,9 +465,9 @@ export default function tourRoutes(router, { db, uploadsDir }) {
   router.get('/export', requireAdmin, (_req, res) => {
     const tables = [
       'tours', 'tour_participants', 'places', 'stops', 'ratings', 'photos', 'bingo_cards',
-      'challenges', 'challenge_entries', 'trivia_answers', 'spots', 'bonus_points', 'settings',
+      'challenges', 'challenge_entries', 'trivia_answers', 'spots', 'bonus_points', 'golden_baubles', 'settings',
     ];
-    const dump = { exported_at: new Date().toISOString(), version: 1 };
+    const dump = { exported_at: new Date().toISOString(), version: 2 };
     dump.users = db.all('SELECT id, name, avatar, color, is_admin, active, created_at FROM users');
     for (const t of tables) dump[t] = db.all(`SELECT * FROM ${t}`);
     res.set('Content-Disposition', `attachment; filename="lights-tour-backup-${new Date().toISOString().slice(0, 10)}.json"`);

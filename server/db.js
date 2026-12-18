@@ -4,7 +4,7 @@ import path from 'node:path';
 
 // Each entry upgrades the schema by one version. Never edit a migration that
 // has shipped: add a new one to the end instead.
-const MIGRATIONS = [
+export const MIGRATIONS = [
   `
   CREATE TABLE users (
     id INTEGER PRIMARY KEY,
@@ -152,6 +152,21 @@ const MIGRATIONS = [
     reason TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
+  `,
+  // v2: Golden Baubles get their own table and a secret ceremony per tour.
+  `
+  CREATE TABLE golden_baubles (
+    tour_id INTEGER NOT NULL REFERENCES tours(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    stop_id INTEGER NOT NULL REFERENCES stops(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (tour_id, user_id)
+  );
+  INSERT OR IGNORE INTO golden_baubles (tour_id, user_id, stop_id)
+    SELECT s.tour_id, r.user_id, r.stop_id FROM ratings r JOIN stops s ON s.id = r.stop_id WHERE r.golden = 1;
+  ALTER TABLE tours ADD COLUMN baubles_revealed INTEGER NOT NULL DEFAULT 0;
+  UPDATE tours SET baubles_revealed = 1 WHERE status = 'finished';
+  ALTER TABLE ratings DROP COLUMN golden;
   `,
 ];
 

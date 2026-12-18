@@ -239,9 +239,14 @@ a.item:active { transform: scale(0.99); }
 .score-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 52px; padding: 6px 10px; border-radius: 12px; background: var(--gold); color: #3b2800; font-weight: 900; font-size: 18px; }
 .score-pill.secret { background: var(--card-2); color: var(--muted); font-size: 16px; }
 
-.golden-toggle { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; border: 2px dashed rgba(255, 209, 102, 0.5); cursor: pointer; background: transparent; color: var(--text); font: inherit; text-align: left; width: 100%; }
-.golden-toggle.on { border-style: solid; background: rgba(255, 209, 102, 0.12); box-shadow: 0 0 20px rgba(255, 209, 102, 0.25); }
-.golden-toggle .ico { font-size: 32px; }
+/* Golden Bauble ceremony */
+.bauble-opt { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+.bauble-opt:active { transform: scale(0.99); }
+.bauble-opt.on { border-color: var(--gold); background: rgba(255, 209, 102, 0.12); box-shadow: 0 0 18px rgba(255, 209, 102, 0.25); }
+.bauble-opt .grow { min-width: 0; display: flex; flex-direction: column; }
+.bauble-opt .ball { flex: none; width: 28px; font-size: 24px; text-align: center; }
+.bauble-house { font-size: 20px; font-weight: 900; color: var(--gold); }
+.card.sealed { border: 2px dashed rgba(255, 209, 102, 0.55); }
 
 .voters { display: flex; flex-wrap: wrap; gap: 10px; }
 .voter { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 62px; font-size: 12px; font-weight: 700; text-align: center; }

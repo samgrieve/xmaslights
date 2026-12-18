@@ -68,18 +68,33 @@ function DisplaysTable({ displays, tour }) {
   </div>`;
 }
 
-function Awards({ awards }) {
+function BaublesNotice({ tour }) {
+  if (tour.baubles_revealed) return null;
+  return html`<a class="card gold row" href=${`#/baubles?tour=${tour.id}`} style="text-decoration:none;color:inherit">
+    <span style="font-size:36px">🏅</span>
+    <div class="grow">
+      <div class="bold">People's Choice is still a secret</div>
+      <div class="muted small">It's decided by the Golden Bauble ceremony. Pick your favourite, then reveal them together.</div>
+    </div>
+    <span class="muted" style="font-size:24px">›</span>
+  </a>`;
+}
+
+function Awards({ awards, tour }) {
   if (!awards.length) {
     return html`<${Empty} emoji="🏆" title="No awards yet">Score some displays and play some games — awards appear as the night goes on.<//>`;
   }
   return html`<div>
+    ${tour && html`<${BaublesNotice} tour=${tour} />`}
     ${awards.map(
       (a, i) => html`<div class="card award" key=${i}>
         <div class="medal">${a.emoji}</div>
         <div class="grow">
           <div class="kicker">${a.title}</div>
           ${a.type === 'stop'
-            ? html`<a class="bold" style="font-size:18px;color:var(--text)" href=${`#/stop/${a.stop.id}`}>${a.stop.name}</a>`
+            ? html`<div class="col" style="gap:2px">
+                ${a.stops.map((st) => html`<a key=${st.id} class="bold" style="font-size:18px;color:var(--text)" href=${`#/stop/${st.id}`}>${st.name}</a>`)}
+              </div>`
             : html`<div class="row wrap">
                 ${a.winners.map((w) => html`<span class="row" key=${w.id} style="gap:6px"><${Avatar} user=${w} size="sm" /><b>${w.name}</b></span>`)}
               </div>`}
@@ -150,7 +165,7 @@ export function Scores({ tourId, tab }) {
       html`<${PlayersTable} players=${d.players} />
         ${s.user.is_admin && html`<${BonusPanel} tourId=${tourId} players=${d.players} bonus=${d.bonus} reload=${q.reload} />`}`}
       ${tab === 'displays' && html`<${DisplaysTable} displays=${d.displays} tour=${d.tour} />`}
-      ${tab === 'awards' && html`<${Awards} awards=${d.awards} />`}
+      ${tab === 'awards' && html`<${Awards} awards=${d.awards} tour=${d.tour} />`}
     <//>`}
   <//>`;
 }
@@ -218,7 +233,7 @@ export function YearView({ tourId }) {
       </div>
       ${d.tour.notes && html`<div class="card"><div class="kicker">Notes</div><p class="pre">${d.tour.notes}</p></div>`}
       <h2 class="mt">🏅 Awards</h2>
-      <${Awards} awards=${d.awards} />
+      <${Awards} awards=${d.awards} tour=${d.tour} />
       <h2 class="mt">🏠 Displays</h2>
       <${DisplaysTable} displays=${d.displays} tour=${d.tour} />
       <h2 class="mt">👪 Players</h2>

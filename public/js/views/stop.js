@@ -61,7 +61,6 @@ function ScoreForm({ d, reload }) {
   const [editing, setEditing] = useState(!mine);
   const [scores, setScores] = useState(mine?.scores || {});
   const [comment, setComment] = useState(mine?.comment || '');
-  const [golden, setGolden] = useState(mine?.golden || false);
   const [busy, run] = useAction();
   const cats = d.tour.categories;
   const locked = d.tour.status === 'finished';
@@ -71,7 +70,7 @@ function ScoreForm({ d, reload }) {
   const preview = chosen.length ? chosen.reduce((a, b) => a + b, 0) / chosen.length : null;
 
   const save = () => run(async () => {
-    await api.put(`/stops/${d.stop.id}/rating`, { scores, comment, golden });
+    await api.put(`/stops/${d.stop.id}/rating`, { scores, comment });
     toast(mine ? '✏️ Score updated!' : `🔒 Locked in! +${d.points.rating} points`, 'success');
     setEditing(false);
     reload();
@@ -88,7 +87,7 @@ function ScoreForm({ d, reload }) {
       </div>
       <div class="row wrap mt" style="gap:6px">
         ${cats.map((c) => html`<span key=${c.key} class="chip">${c.emoji} ${c.label} <b>${mine.scores[c.key]}</b></span>`)}
-        ${mine.golden && html`<span class="chip gold">🏅 Golden Bauble</span>`}
+        ${d.myGolden?.id === d.stop.id && html`<a class="chip gold" style="text-decoration:none" href=${`#/baubles?tour=${d.tour.id}`}>🏅 Your Golden Bauble${d.tour.baubles_revealed ? '' : ' (shh!)'}</a>`}
       </div>
       ${mine.comment && html`<p class="muted mt">“${mine.comment}”</p>`}
     </div>`;
@@ -123,18 +122,6 @@ function ScoreForm({ d, reload }) {
       </div>`;
     })}
 
-    <button class=${`golden-toggle mt ${golden ? 'on' : ''}`} onClick=${() => setGolden(!golden)} aria-pressed=${golden}>
-      <span class="ico">🏅</span>
-      <span>
-        <b>${golden ? 'Golden Bauble given!' : 'Give your Golden Bauble?'}</b>
-        <div class="muted small">
-          ${d.myGolden && d.myGolden.id !== d.stop.id
-            ? `You gave it to ${d.myGolden.name}. Tap to move it here instead.`
-            : 'You only get ONE for the whole tour — save it for your absolute favourite.'}
-        </div>
-      </span>
-    </button>
-
     <label class="field"><span>Anything to say? (optional)</span>
       <input value=${comment} onInput=${(e) => setComment(e.target.value)} maxlength="280" placeholder="Best inflatable dinosaur ever!" />
     </label>
@@ -146,6 +133,8 @@ function ScoreForm({ d, reload }) {
       </button>
     </div>
     ${mine && html`<div class="center mt"><button class="linkbtn small" onClick=${() => setEditing(false)}>Cancel</button></div>`}
+    ${!d.tour.baubles_revealed &&
+    html`<p class="muted small center mt">🏅 Love this one? Save your Golden Bauble for the <a href=${`#/baubles?tour=${d.tour.id}`}>ceremony</a> at the end.</p>`}
   </div>`;
 }
 

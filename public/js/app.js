@@ -12,6 +12,7 @@ import { Bingo, Cracker, GamesHub, Spotter, Trivia, WouldYouRather } from './vie
 import { Album, History, PlacePage, Profile, Scores, YearView } from './views/scores.js';
 import { AdminHome, AdminPeople, AdminTour } from './views/admin.js';
 import { More } from './views/more.js';
+import { Ceremony } from './views/baubles.js';
 
 async function boot() {
   try {
@@ -114,6 +115,9 @@ function Shell({ route }) {
     case 'wyr':
       view = html`<${WouldYouRather} />`;
       break;
+    case 'baubles':
+      view = needTour(html`<${Ceremony} tourId=${tourId} />`);
+      break;
     case 'scores':
       view = needTour(html`<${Scores} tourId=${Number(id) || tourId} tab=${route.query.get('tab') || 'players'} />`);
       break;
@@ -161,7 +165,7 @@ function Shell({ route }) {
     <main class="app" key=${`${store.actingAsId() || 'me'}`}>${view}</main>
     <nav class="bottom">
       <div class="inner">
-        ${tab('/', '🏠', 'Home', [''])}
+        ${tab('/', '🏠', 'Home', ['', 'baubles'])}
         ${tab('/stops', '📍', 'Stops', ['stops', 'stop', 'place'])}
         ${tab('/games', '🎲', 'Games', ['games', 'bingo', 'trivia', 'spotter', 'cracker', 'wyr'])}
         ${tab('/scores', '🏆', 'Scores', ['scores'])}

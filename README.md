@@ -12,7 +12,7 @@ Built to be used in a dark car on a phone: big buttons, a dark theme and very li
 - **Next stop** card with one-tap directions (opens your maps app) and a "We're here!" button.
 - **Map** of every stop, numbered in route order, with a "where am I" button.
 - **Secret scoring.** Each person scores every display 1–10 for Sparkle, Creativity, Wow factor and Festive spirit (you can change the categories). Scores stay hidden until everyone has voted, then you hit **🥁 Reveal** for a drumroll-and-confetti reveal.
-- **Golden Bauble 🏅**: each person gets one for the whole tour, for their absolute favourite.
+- **Golden Bauble ceremony 🏅**: everyone gets one Golden Bauble for the whole tour. Each person secretly gives it to their favourite house from the ones they scored, and can change their mind as often as they like. When everyone has picked, reveal them together: drumroll, then one by one "Ellie's Golden Bauble goes to…", and the house with the most is crowned **People's Choice**. You can get to it from the home screen at any point, and it still works after the tour is marked finished, so you can do it over hot chocolate at home.
 - **Photos** at each stop, saved to a yearly album.
 
 **Games and challenges**

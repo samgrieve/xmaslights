@@ -24,13 +24,19 @@ const IMAGE_TYPES = {
 };
 
 export default function stopRoutes(router, { db, uploadsDir }) {
-  function ratingsFor(stopId) {
+  // Golden Baubles are only shown once the tour's ceremony has revealed them.
+  function ratingsFor(stopId, tour) {
+    const golden = new Set(
+      tour.baubles_revealed
+        ? db.all('SELECT user_id FROM golden_baubles WHERE stop_id = ?', [stopId]).map((g) => g.user_id)
+        : [],
+    );
     return db.all('SELECT * FROM ratings WHERE stop_id = ? ORDER BY updated_at', [stopId]).map((r) => ({
       user_id: r.user_id,
       scores: JSON.parse(r.scores),
       overall: r.overall,
       comment: r.comment,
-      golden: !!r.golden,
+      golden: golden.has(r.user_id),
       updated_at: r.updated_at,
     }));
   }
@@ -72,7 +78,7 @@ export default function stopRoutes(router, { db, uploadsDir }) {
     const tour = getTour(db, stop.tour_id);
     const actor = actorFor(db, req);
     const participants = getParticipants(db, tour.id);
-    const all = ratingsFor(stop.id);
+    const all = ratingsFor(stop.id, tour);
     const voted = all.map((r) => r.user_id);
     const allVoted = participants.length > 0 && participants.every((p) => voted.includes(p.id));
     const revealed = !!stop.revealed;
@@ -94,8 +100,8 @@ export default function stopRoutes(router, { db, uploadsDir }) {
     const order = db.all('SELECT id FROM stops WHERE tour_id = ? ORDER BY position, id', [tour.id]).map((s) => s.id);
     const idx = order.indexOf(stop.id);
     const myGolden = db.get(
-      `SELECT s.id, p.name FROM ratings r JOIN stops s ON s.id = r.stop_id JOIN places p ON p.id = s.place_id
-       WHERE s.tour_id = ? AND r.user_id = ? AND r.golden = 1`,
+      `SELECT s.id, p.name FROM golden_baubles g JOIN stops s ON s.id = g.stop_id JOIN places p ON p.id = s.place_id
+       WHERE g.tour_id = ? AND g.user_id = ?`,
       [tour.id, actor.id],
     );
 
@@ -153,22 +159,14 @@ export default function stopRoutes(router, { db, uploadsDir }) {
     }
     const values = Object.values(scores);
     const overall = Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 100) / 100;
-    const golden = !!body.golden;
     db.tx(() => {
       ensureParticipant(db, tour.id, actor.id);
-      if (golden) {
-        // Only one Golden Bauble per player per tour.
-        db.run(
-          `UPDATE ratings SET golden = 0 WHERE user_id = ? AND stop_id IN (SELECT id FROM stops WHERE tour_id = ?)`,
-          [actor.id, tour.id],
-        );
-      }
       db.run(
-        `INSERT INTO ratings (stop_id, user_id, scores, overall, comment, golden, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+        `INSERT INTO ratings (stop_id, user_id, scores, overall, comment, updated_at)
+         VALUES (?, ?, ?, ?, ?, datetime('now'))
          ON CONFLICT(stop_id, user_id) DO UPDATE SET scores = excluded.scores, overall = excluded.overall,
-           comment = excluded.comment, golden = excluded.golden, updated_at = excluded.updated_at`,
-        [stop.id, actor.id, JSON.stringify(scores), overall, text(body.comment, { name: 'Comment', max: 280 }), golden],
+           comment = excluded.comment, updated_at = excluded.updated_at`,
+        [stop.id, actor.id, JSON.stringify(scores), overall, text(body.comment, { name: 'Comment', max: 280 })],
       );
       if (stop.status !== 'visited') {
         db.run("UPDATE stops SET status = 'visited', arrived_at = COALESCE(arrived_at, datetime('now')) WHERE id = ?", [stop.id]);

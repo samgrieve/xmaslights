@@ -11,6 +11,7 @@ export function GamesHub({ tourId }) {
     ['#/spotter', '🦌', 'Spotter', 'Tap every time you spot a reindeer, snowman, Santa… Who has the sharpest eyes?'],
     ['#/cracker', '🎉', 'Pull a Cracker', 'Groan-worthy Christmas jokes. Read them out loud!'],
     ['#/wyr', '🤔', 'Would You Rather', 'Festive dilemmas to argue about in the car.'],
+    ['#/baubles', '🏅', 'Golden Bauble Ceremony', 'Everyone secretly picks their favourite house, then reveal them together to crown the People\'s Choice.'],
   ];
   return html`<${Page} title="🎲 Games">
     <div class="list">
