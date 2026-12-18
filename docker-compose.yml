@@ -1,0 +1,13 @@
+services:
+  lights:
+    build: .
+    container_name: xmaslights
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/data
+    environment:
+      # Set to 1 if you put this behind a reverse proxy (Caddy, nginx, Traefik,
+      # Cloudflare Tunnel...) so secure cookies and rate limiting see real IPs.
+      TRUST_PROXY: "0"
