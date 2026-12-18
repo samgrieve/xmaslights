@@ -9,6 +9,42 @@ import { Avatar, AvatarStack, Loaded, Page, confetti, fmt, plural, scoreFace, us
 
 const STEP = 1.7; // seconds between each person's reveal
 const NAME_DELAY = 0.9; // pause between "X's bauble goes to…" and the house
+const SCORE_STEP = 0.9; // seconds between each tied house's score
+
+// 7.33 v 7.28 would both show as 7.3, so use more detail when it's that close.
+function tieDp(tied) {
+  return new Set(tied.map((t) => fmt(t.avg))).size < new Set(tied.map((t) => t.avg)).size ? 2 : 1;
+}
+
+// Shown before the winner when houses tie on baubles: the judges' average
+// scores settle it, one by one.
+function TieBreak({ d, at, anim, start }) {
+  const { tie } = d;
+  const names = (list) => list.map((t) => t.name).join(' and ');
+  const most = d.tally[0].count;
+  const best = Math.max(...tie.tied.map((t) => t.avg ?? -1));
+  return html`<div class=${`card center ${anim}`} style=${at(start)}>
+    <div style="font-size:48px">🤯</div>
+    <h2>It's a tie!</h2>
+    <p class="muted">${names(tie.tied)} have ${plural(most, 'Golden Bauble')} each.</p>
+    ${tie.outcome === 'secret'
+      ? html`<p class="mt">
+            The judges' scores would settle it, but the scores at ${tie.secret.map(
+              (t, i) => html`${i > 0 ? ' and ' : ''}<a href=${`#/stop/${t.stop_id}`}>${t.name}</a>`,
+            )} are still secret. Reveal them to break the tie.
+          </p>`
+      : html`<p class="bold mt">So it comes down to the judges' scores…</p>
+          <div class="list mt" style="text-align:left">
+            ${tie.tied.map(
+              (t, i) => html`<div class=${`item ${anim}`} style=${at(start + 1 + i * SCORE_STEP)} key=${t.stop_id}>
+                <div class="grow title">${t.name}</div>
+                <span class=${`score-pill ${t.avg === best ? '' : 'secret'}`}>${scoreFace(t.avg)} ${fmt(t.avg, tieDp(tie.tied))}</span>
+              </div>`,
+            )}
+          </div>
+          ${tie.outcome === 'level' && html`<p class="bold mt">Level on scores too!</p>`}`}
+  </div>`;
+}
 
 function Intro({ d }) {
   return html`<div class="card gold center">
@@ -125,7 +161,10 @@ function Reveal({ d, animate, onHidden }) {
   const [phase, setPhase] = useState(animate ? 'drum' : 'show');
   const [busy, run] = useAction();
   const picks = d.picks || [];
-  const finale = picks.length * STEP + 0.3;
+  const tieAt = picks.length * STEP + 0.3;
+  const settled = d.tie && d.tie.outcome !== 'secret';
+  // With a tie, the winner waits until every tied house's score is in.
+  const finale = d.tie ? tieAt + (settled ? 1.8 + d.tie.tied.length * SCORE_STEP : 1.8) : tieAt;
 
   useEffect(() => {
     if (!animate) return undefined;
@@ -148,8 +187,16 @@ function Reveal({ d, animate, onHidden }) {
   const anim = animate ? 'reveal-in' : '';
   const person = (id) => userById(d.participants, id) || { id, name: 'Someone', avatar: '❔', color: '#555' };
   const winners = d.winners || [];
-  const tie = winners.length > 1;
+  const shared = winners.length > 1;
   const most = d.tally?.[0]?.count || 0;
+  const kicker = !shared
+    ? "People's Choice"
+    : d.tie?.outcome === 'secret'
+      ? "Joint People's Choice, for now"
+      : "Joint People's Choice!";
+  const detail = d.tie?.outcome === 'scores'
+    ? `${plural(most, 'Golden Bauble')} and the higher score`
+    : `${plural(most, 'Golden Bauble')}${shared ? ' each' : ''}`;
 
   const hide = () =>
     confirm('Hide the Golden Baubles again so people can change their picks?') &&
@@ -170,14 +217,16 @@ function Reveal({ d, animate, onHidden }) {
       })}
     </div>
 
+    ${d.tie && html`<${TieBreak} d=${d} at=${at} anim=${anim} start=${tieAt} />`}
+
     ${winners.length > 0 &&
     html`<div class=${`card gold center ${anim}`} style=${at(finale)}>
       <div style="font-size:60px">🏆</div>
-      <div class="kicker">${tie ? "It's a tie for People's Choice!" : "People's Choice"}</div>
+      <div class="kicker">${kicker}</div>
       ${winners.map(
         (w) => html`<h1 key=${w.stop_id} style="margin:6px 0"><a href=${`#/stop/${w.stop_id}`} style="color:inherit">${w.name}</a></h1>`,
       )}
-      <p class="muted bold">${plural(most, 'Golden Bauble')}${tie ? ' each' : ''}</p>
+      <p class="muted bold">${detail}</p>
     </div>`}
 
     ${d.tally?.length > 0 &&
@@ -188,6 +237,7 @@ function Reveal({ d, animate, onHidden }) {
           (t) => html`<a class="item" key=${t.stop_id} href=${`#/stop/${t.stop_id}`}>
             <div class="grow">
               <div class="title">${t.name}</div>
+              ${t.avg != null && html`<div class="sub">Judges' average ${fmt(t.avg)}</div>`}
               <div class="bar-track mt"><div class="bar-fill" style=${`width:${(t.count / most) * 100}%`}></div></div>
             </div>
             <${AvatarStack} users=${t.from.map(person)} />

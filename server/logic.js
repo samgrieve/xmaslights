@@ -250,20 +250,7 @@ export function baubleState(db, tour, actorId) {
   const picked = picks.map((p) => p.user_id);
   const mine = picks.find((p) => p.user_id === actorId);
   const revealed = !!tour.baubles_revealed;
-
-  let tally = null;
-  let winners = null;
-  if (revealed) {
-    const byStop = new Map();
-    for (const p of picks) {
-      const row = byStop.get(p.stop_id) || { stop_id: p.stop_id, place_id: p.place_id, name: p.name, count: 0, from: [] };
-      row.count++;
-      row.from.push(p.user_id);
-      byStop.set(p.stop_id, row);
-    }
-    tally = [...byStop.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-    winners = tally.filter((t) => t.count === tally[0]?.count);
-  }
+  const result = revealed ? peoplesChoice(db, tour.id, picks) : null;
 
   return {
     revealed,
@@ -273,9 +260,81 @@ export function baubleState(db, tour, actorId) {
     canPick: raters.has(actorId),
     mine: mine ? { stop_id: mine.stop_id, name: mine.name } : null,
     picks: revealed ? picks.map((p) => ({ user_id: p.user_id, stop_id: p.stop_id, name: p.name })) : null,
+    tally: result?.tally ?? null,
+    winners: result?.winners ?? null,
+    tie: result?.tie ?? null,
+  };
+}
+
+// Counts the Golden Baubles per house and crowns the People's Choice. A tie
+// goes to the house with the higher average score from the judges. Scores
+// that are still secret can't settle it, so the tie stands until that stop's
+// scores are revealed. Level averages mean joint winners.
+export function peoplesChoice(db, tourId, picks = null) {
+  picks ??= db.all(
+    `SELECT g.user_id, g.stop_id, p.name, p.id AS place_id FROM golden_baubles g
+     JOIN stops s ON s.id = g.stop_id JOIN places p ON p.id = s.place_id JOIN users u ON u.id = g.user_id
+     WHERE g.tour_id = ? ORDER BY u.name COLLATE NOCASE`,
+    [tourId],
+  );
+  // The same average the Displays table shows: revealed scores only.
+  const avgs = new Map(
+    db
+      .all(
+        `SELECT r.stop_id, AVG(r.overall) AS avg FROM ratings r JOIN stops s ON s.id = r.stop_id
+         WHERE s.tour_id = ? AND s.revealed = 1 GROUP BY r.stop_id`,
+        [tourId],
+      )
+      .map((r) => [r.stop_id, roundTo(r.avg, 2)]),
+  );
+  const byStop = new Map();
+  for (const p of picks) {
+    const row = byStop.get(p.stop_id) || {
+      stop_id: p.stop_id,
+      place_id: p.place_id,
+      name: p.name,
+      count: 0,
+      from: [],
+      avg: avgs.get(p.stop_id) ?? null,
+    };
+    row.count++;
+    row.from.push(p.user_id);
+    byStop.set(p.stop_id, row);
+  }
+  const tally = [...byStop.values()].sort(
+    (a, b) => b.count - a.count || (b.avg ?? -1) - (a.avg ?? -1) || a.name.localeCompare(b.name),
+  );
+  if (!tally.length) return { tally, winners: [], tie: null };
+
+  const tied = tally.filter((t) => t.count === tally[0].count);
+  if (tied.length === 1) return { tally, winners: tied, tie: null };
+  const brief = (t) => ({ stop_id: t.stop_id, name: t.name, avg: t.avg });
+  const secret = tied.filter((t) => t.avg == null);
+  if (secret.length) {
+    return { tally, winners: tied, tie: { tied: tied.map(brief), outcome: 'secret', secret: secret.map(brief) } };
+  }
+  const best = Math.max(...tied.map((t) => t.avg));
+  const winners = tied.filter((t) => t.avg === best);
+  return {
     tally,
     winners,
+    tie: { tied: tied.map(brief), outcome: winners.length === 1 ? 'scores' : 'level', secret: [] },
   };
+}
+
+function peoplesChoiceDetail({ winners, tie }) {
+  const n = winners[0].count;
+  const baubles = `${n} Golden Bauble${n > 1 ? 's' : ''}`;
+  const names = (list) => list.map((t) => t.name).join(' and ');
+  if (!tie) return baubles;
+  if (tie.outcome === 'scores') {
+    const others = tie.tied.filter((t) => t.stop_id !== winners[0].stop_id);
+    // 7.33 v 7.28 would both say 7.3, so show more detail when it's that close.
+    const dp = new Set(tie.tied.map((t) => t.avg.toFixed(1))).size < new Set(tie.tied.map((t) => t.avg)).size ? 2 : 1;
+    return `${baubles}, tied with ${names(others)}. Won on the judges' scores: ${tie.tied.map((t) => t.avg.toFixed(dp)).join(' v ')}`;
+  }
+  if (tie.outcome === 'level') return `${baubles} each, and the judges' scores were level too!`;
+  return `${baubles} each. Reveal the scores at ${names(tie.secret)} to break the tie`;
 }
 
 // Rankings of displays and the fun end-of-night awards for one tour. Only
@@ -294,10 +353,9 @@ export function tourStats(db, tourId) {
     `SELECT r.* FROM ratings r JOIN stops s ON s.id = r.stop_id WHERE s.tour_id = ? AND s.revealed = 1`,
     [tourId],
   );
-  const baubles = tour.baubles_revealed
-    ? db.all('SELECT stop_id, COUNT(*) AS n FROM golden_baubles WHERE tour_id = ? GROUP BY stop_id', [tourId])
-    : [];
-  const goldenByStop = new Map(baubles.map((b) => [b.stop_id, b.n]));
+  // Golden Baubles only count once the ceremony has revealed them.
+  const choice = tour.baubles_revealed ? peoplesChoice(db, tourId) : null;
+  const goldenByStop = new Map((choice?.tally ?? []).map((t) => [t.stop_id, t.count]));
   const ratingsByStop = new Map();
   for (const r of ratings) {
     r.scores = JSON.parse(r.scores);
@@ -350,11 +408,8 @@ export function tourStats(db, tourId) {
 
   stopAward('🏆', 'Best Display', displays[0], displays[0] && `${displays[0].avg.toFixed(1)} average from ${displays[0].count} judge${displays[0].count > 1 ? 's' : ''}`);
 
-  // Golden Baubles only count once the ceremony has revealed them.
-  if (baubles.length) {
-    const max = Math.max(...baubles.map((b) => b.n));
-    const tops = baubles.filter((b) => b.n === max).map((b) => stops.find((s) => s.id === b.stop_id));
-    stopAward('🏅', "People's Choice", tops, `${max} Golden Bauble${max > 1 ? 's' : ''}${tops.length > 1 ? ' each' : ''}`);
+  if (choice?.winners.length) {
+    stopAward('🏅', "People's Choice", choice.winners, peoplesChoiceDetail(choice));
   }
 
   for (const c of tour.categories) {

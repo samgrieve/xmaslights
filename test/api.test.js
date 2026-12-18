@@ -360,6 +360,34 @@ describe('Golden Bauble ceremony', () => {
     assert.equal(peoplesChoice(ok(await sam.get(`/tours/${ids.tour}/leaderboard`))), undefined);
     assert.equal(ok(await sam.get(`/tours/${ids.tour}/baubles`)).picks, null);
   });
+
+  test('a tie goes to the house with the higher score, once its scores are revealed', async () => {
+    // Ellie picked Elf Road, Sam picked Holly House: one each.
+    ok(await dad.put(`/tours/${ids.tour}/baubles`, { stopId: null }));
+    let b = ok(await dad.post(`/tours/${ids.tour}/baubles/reveal`));
+    assert.deepEqual(b.winners.map((w) => w.stop_id).sort(), [ids.holly, ids.elf].sort());
+    assert.equal(b.tie.outcome, 'secret', "Elf Road's scores are still secret");
+    assert.deepEqual(b.tie.secret.map((t) => t.stop_id), [ids.elf]);
+    assert.equal(b.tally.find((t) => t.stop_id === ids.elf).avg, null, 'no secret scores leak through the tally');
+    let award = ok(await sam.get(`/tours/${ids.tour}/leaderboard`)).awards.find((a) => a.title === "People's Choice");
+    assert.equal(award.stops.length, 2);
+    assert.match(award.detail, /Reveal the scores at Elf Road/);
+
+    // Holly House averaged 7.33, Elf Road 6.5.
+    ok(await sam.post(`/stops/${ids.elf}/reveal`));
+    b = ok(await sam.get(`/tours/${ids.tour}/baubles`));
+    assert.equal(b.tie.outcome, 'scores');
+    assert.deepEqual(b.winners.map((w) => w.stop_id), [ids.holly]);
+    assert.deepEqual(b.tally.map((t) => t.stop_id), [ids.holly, ids.elf], 'the tie-break winner is listed first');
+    award = ok(await sam.get(`/tours/${ids.tour}/leaderboard`)).awards.find((a) => a.title === "People's Choice");
+    assert.deepEqual(award.stops.map((x) => x.id), [ids.holly]);
+    assert.equal(award.detail, "1 Golden Bauble, tied with Elf Road. Won on the judges' scores: 7.3 v 6.5");
+    assert.deepEqual(ok(await sam.get(`/tours/${ids.tour}/summary`)).baubles.winners.map((w) => w.id), [ids.holly]);
+
+    // Put things back for the later tests.
+    ok(await dad.post(`/tours/${ids.tour}/baubles/hide`));
+    ok(await dad.put(`/tours/${ids.tour}/baubles`, { stopId: ids.holly }));
+  });
 });
 
 describe('photos', () => {
