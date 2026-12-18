@@ -22,6 +22,8 @@ export default function peopleRoutes(router, { db, throttle }) {
       activeTourId: Number(db.getSetting('active_tour_id')) || null,
       avatars: AVATARS,
       colors: COLORS,
+      // The deployed commit (deploy.sh passes it in as a build arg).
+      version: process.env.GIT_SHA && process.env.GIT_SHA !== 'dev' ? process.env.GIT_SHA : null,
     });
   });
 

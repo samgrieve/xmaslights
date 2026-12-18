@@ -6,6 +6,10 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY server ./server
 COPY public ./public
 RUN mkdir -p /data && chown node:node /data
+# The deployed commit, passed in by deploy.sh and shown on the More page. Kept
+# below the npm install so a new commit doesn't throw away that cached layer.
+ARG GIT_SHA=dev
+ENV GIT_SHA=${GIT_SHA}
 USER node
 VOLUME ["/data"]
 EXPOSE 3000

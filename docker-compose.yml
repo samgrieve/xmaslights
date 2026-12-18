@@ -1,8 +1,16 @@
+# Same image and container name as deploy.sh, so the two never run side by
+# side on the same data.
 services:
   lights:
     build: .
-    container_name: xmaslights
+    image: xmaslights:local
+    container_name: xmaslights-app-1
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     ports:
       - "3000:3000"
     volumes:

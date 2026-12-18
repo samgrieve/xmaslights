@@ -38,5 +38,6 @@ export function More() {
       </p>
     </div>
     <button class="btn ghost block" onClick=${logout}>👋 Log out</button>
+    ${s.boot.version && html`<p class="center muted tiny mt">Version ${s.boot.version}</p>`}
   <//>`;
 }

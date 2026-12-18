@@ -2,4 +2,7 @@ node_modules
 data
 test
 .git
+.env
+.env.*
+deploy.sh
 *.md

@@ -56,11 +56,41 @@ Use **HTTPS**. Browsers only allow location ("📍 Me", "I'm standing here") and
 
 ### Docker
 
+The app runs as a non-root user (uid 1000) inside the container, so give it the data folder first. If Docker creates `./data` itself, it belongs to root and the app can't write its database.
+
+```bash
+mkdir -p data && sudo chown 1000:1000 data
+```
+
 ```bash
 docker compose up -d
 ```
 
 This builds the image, serves the app on port 3000 and keeps the database and photos in `./data`.
+
+### Deploying with deploy.sh
+
+`deploy.sh` updates a server running the app in Docker: it pulls the latest code, builds a new image while the old container keeps serving, swaps the container, then clears out old images and build cache and shows the logs. The commit it deployed appears at the bottom of the **More** page.
+
+First time, on the server:
+
+```bash
+git clone https://github.com/samgrieve/xmaslights /mnt/cache/appdata/xmaslights
+```
+
+```bash
+bash /mnt/cache/appdata/xmaslights/deploy.sh
+```
+
+The first run creates `.env` from `.env.example` (it sets `TRUST_PROXY=1`, for running behind a reverse proxy) and the `data` folder for the database and photos. Both stay in the checkout, are never committed, and survive every deploy. Point your reverse proxy at port **8094**.
+
+After that, run the same `deploy.sh` command whenever there's something new to deploy. It works from any folder, so it can also go in a scheduled or one-click script.
+
+To put it somewhere else or on another port, set `APP_DIR` or `HOST_PORT` when you run it:
+
+```bash
+APP_DIR=/srv/xmaslights HOST_PORT=8080 bash /srv/xmaslights/deploy.sh
+```
 
 ### Settings
 
