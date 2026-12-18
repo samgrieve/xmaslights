@@ -16,6 +16,7 @@ import {
   guessWinners,
 } from '../logic.js';
 import { actorFor, integer, number, text } from './helpers.js';
+import { photoUploadsOn } from './people.js';
 
 const IMAGE_TYPES = {
   'image/jpeg': { ext: 'jpg', magic: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
@@ -331,6 +332,9 @@ export default function stopRoutes(router, { db, uploadsDir }) {
   router.post(
     '/stops/:id/photos',
     requireUser,
+    // Checked before the upload is read, so a switched-off server never
+    // receives the file.
+    (_req, _res, next) => next(photoUploadsOn(db) ? undefined : new HttpError(403, 'Photo uploads are switched off')),
     express.raw({ type: Object.keys(IMAGE_TYPES), limit: '12mb' }),
     (req, res) => {
       const stop = getStopRow(db, req.params.id);

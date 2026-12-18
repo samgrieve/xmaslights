@@ -87,9 +87,10 @@ describe('first run and people', () => {
   });
 
   test('admins add people; PINs must be digits', async () => {
-    assert.equal((await dad.post('/users', { name: 'Ellie', secret: 'abcd' })).status, 400);
-    ids.ellie = ok(await dad.post('/users', { name: 'Ellie', secret: '1234', avatar: '🦄' }), 201).user.id;
-    ids.sam = ok(await dad.post('/users', { name: 'Sam', secret: '4321' }), 201).user.id;
+    assert.equal((await dad.post('/users', { name: 'Ellie', secret: 'abcd', pin_required: true })).status, 400);
+    assert.equal((await dad.post('/users', { name: 'Ellie', pin_required: true })).status, 400, 'PIN switched on needs a PIN');
+    ids.ellie = ok(await dad.post('/users', { name: 'Ellie', secret: '1234', pin_required: true, avatar: '🦄' }), 201).user.id;
+    ids.sam = ok(await dad.post('/users', { name: 'Sam', secret: '4321', pin_required: true }), 201).user.id;
   });
 
   test('kids log in with a PIN and cannot manage people', async () => {
@@ -410,6 +411,18 @@ describe('photos', () => {
     assert.equal((await sam.del(`/photos/${r.data.id}`)).status, 403, "can't delete someone else's photo");
     ids.photo = r.data.id;
   });
+
+  test('a grown-up can switch photo uploads off without hiding the album', async () => {
+    assert.equal((await ellie.put('/settings', { photoUploads: false })).status, 403);
+    assert.equal(ok(await dad.put('/settings', { photoUploads: false })).photoUploads, false);
+    assert.equal(ok(await ellie.get('/bootstrap')).photoUploads, false);
+    const r = await ellie.req('POST', `/stops/${ids.holly}/photos`, png, { 'content-type': 'image/png' });
+    assert.equal(r.status, 403);
+    assert.equal((await ellie.get(`/photos/${ids.photo}/file`)).status, 200, 'photos already taken still show');
+    assert.equal(ok(await ellie.get(`/tours/${ids.tour}/photos`)).photos.length, 1);
+    ok(await dad.put('/settings', { photoUploads: true }));
+    assert.equal(ok(await ellie.get('/bootstrap')).photoUploads, true);
+  });
 });
 
 describe('finishing and history', () => {
@@ -455,5 +468,48 @@ describe('finishing and history', () => {
   test('logging out ends the session', async () => {
     ok(await sam.post('/logout'));
     assert.equal((await sam.get('/me')).status, 401);
+  });
+});
+
+describe('optional PINs for children', () => {
+  const tiny = new Client();
+
+  test('a child without a PIN just taps their face', async () => {
+    const { user } = ok(await dad.post('/users', { name: 'Tiny' }), 201);
+    ids.tiny = user.id;
+    assert.equal(user.pin_required, false, 'off unless a grown-up switches it on');
+    assert.equal(user.has_pin, false);
+    const list = ok(await new Client().get('/login-users')).users;
+    const by = (id) => list.find((u) => u.id === id);
+    assert.equal(by(ids.tiny).needs_secret, false);
+    assert.equal(by(ids.ellie).needs_secret, true);
+    assert.equal(by(ids.dad).needs_secret, true);
+    assert.ok(!('has_pin' in by(ids.ellie)), 'PIN details are for grown-ups only');
+    ok(await tiny.post('/login', { userId: ids.tiny }));
+    assert.equal(ok(await tiny.get('/me')).user.name, 'Tiny');
+    assert.equal((await tiny.post('/users', { name: 'X' })).status, 403, 'still not a grown-up');
+  });
+
+  test('switching a PIN on needs a PIN and logs the child out everywhere', async () => {
+    assert.equal((await dad.put(`/users/${ids.tiny}`, { pin_required: true })).status, 400);
+    ok(await dad.put(`/users/${ids.tiny}`, { pin_required: true, secret: '2468' }));
+    assert.equal((await tiny.get('/me')).status, 401, 'the phone that got in without a PIN is logged out');
+    assert.equal((await tiny.post('/login', { userId: ids.tiny })).status, 401);
+    ok(await tiny.post('/login', { userId: ids.tiny, secret: '2468' }));
+  });
+
+  test('switching it off and on again keeps the old PIN', async () => {
+    ok(await dad.put(`/users/${ids.tiny}`, { pin_required: false }));
+    assert.equal(ok(await tiny.get('/me')).user.id, ids.tiny, "switching off doesn't log anyone out");
+    ok(await new Client().post('/login', { userId: ids.tiny }));
+    const { user } = ok(await dad.put(`/users/${ids.tiny}`, { pin_required: true }));
+    assert.equal(user.has_pin, true);
+    assert.equal((await new Client().post('/login', { userId: ids.tiny })).status, 401);
+    ok(await new Client().post('/login', { userId: ids.tiny, secret: '2468' }));
+  });
+
+  test('grown-ups always need their password', async () => {
+    ok(await dad.put(`/users/${ids.dad}`, { pin_required: false }));
+    assert.equal((await new Client().post('/login', { userId: ids.dad })).status, 401);
   });
 });

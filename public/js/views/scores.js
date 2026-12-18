@@ -318,12 +318,15 @@ export function Profile({ id }) {
 // ---------------------------------------------------------------- Album ----
 
 export function Album({ tourId }) {
+  const s = useStore();
   const q = useApi(() => api.get(`/tours/${tourId}/photos`), [tourId]);
   const [view, setView] = useState(null);
   return html`<${Loaded} q=${q}>
     ${(d) => html`<${Page} title=${`📷 ${d.tour.year} album`} back="/more">
       ${d.photos.length === 0
-        ? html`<${Empty} emoji="📷" title="No photos yet">Add photos from each stop's page.<//>`
+        ? html`<${Empty} emoji="📷" title="No photos yet">
+            ${!s.boot.photoUploads ? 'Photo uploads are switched off.' : "Add photos from each stop's page."}
+          <//>`
         : html`<div class="photo-grid">
             ${d.photos.map(
               (p) => html`<button key=${p.id} onClick=${() => setView(p)} aria-label=${p.caption || p.stop_name || 'Photo'}>

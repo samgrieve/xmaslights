@@ -132,6 +132,12 @@ export class LoginThrottle {
   }
 }
 
+// Grown-ups always need their password; a child only when an admin has
+// switched their PIN on.
+export function needsSecret(u) {
+  return !!u.is_admin || !!u.pin_required;
+}
+
 export function publicUser(u) {
   if (!u) return null;
   return {
@@ -141,5 +147,11 @@ export function publicUser(u) {
     color: u.color,
     is_admin: !!u.is_admin,
     active: !!u.active,
+    needs_secret: needsSecret(u),
   };
+}
+
+// What the People admin page needs on top of publicUser.
+export function adminUser(u) {
+  return { ...publicUser(u), pin_required: !!u.pin_required, has_pin: !u.is_admin && !!u.secret_hash };
 }

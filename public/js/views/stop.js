@@ -426,6 +426,8 @@ export function PhotoLightbox({ photo, people, onClose, onDeleted }) {
 }
 
 function Photos({ d, reload }) {
+  const s = useStore();
+  const canUpload = s.boot.photoUploads;
   const [busy, run] = useAction();
   const [pending, setPending] = useState(null);
   const [caption, setCaption] = useState('');
@@ -451,12 +453,15 @@ function Photos({ d, reload }) {
     reload();
   });
 
+  // With uploads switched off, only show photos that were already taken.
+  if (!canUpload && d.photos.length === 0) return null;
   return html`<div class="card">
     <div class="row between"><h2>📷 Photos</h2>
-      <label class="btn small">
+      ${canUpload &&
+      html`<label class="btn small">
         + Add photo
         <input type="file" accept="image/*" style="display:none" onChange=${pick} />
-      </label>
+      </label>`}
     </div>
     ${d.photos.length === 0
       ? html`<p class="muted small">Snap the display to remember it next year.</p>`

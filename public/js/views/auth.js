@@ -50,6 +50,13 @@ export function Setup() {
   </div>`;
 }
 
+async function logIn(userId, secret) {
+  const { user: me } = await api.post('/login', { userId, secret });
+  store.set({ user: me, actingAs: null });
+  await refreshBoot();
+  navigate('/', { replace: true });
+}
+
 function PinPad({ user, onCancel }) {
   const [secret, setSecret] = useState('');
   const [shake, setShake] = useState(false);
@@ -61,10 +68,7 @@ function PinPad({ user, onCancel }) {
     setBusy(true);
     setError('');
     try {
-      const { user: me } = await api.post('/login', { userId: user.id, secret: value });
-      store.set({ user: me, actingAs: null });
-      await refreshBoot();
-      navigate('/', { replace: true });
+      await logIn(user.id, value);
     } catch (err) {
       setError(err.message);
       setSecret('');
@@ -135,6 +139,10 @@ export function Login() {
   const { boot } = useStore();
   const [users, setUsers] = useState(null);
   const [picked, setPicked] = useState(null);
+  const [busy, run] = useAction();
+
+  // Children without a PIN go straight in.
+  const choose = (u) => (u.needs_secret ? setPicked(u) : run(() => logIn(u.id)));
 
   useEffect(() => {
     api.get('/login-users').then((d) => setUsers(d.users));
@@ -151,7 +159,7 @@ export function Login() {
       ? html`<${Loading} />`
       : html`<div class="who-grid">
           ${users.map(
-            (u) => html`<button key=${u.id} class="who" onClick=${() => setPicked(u)}>
+            (u) => html`<button key=${u.id} class="who" disabled=${busy} onClick=${() => choose(u)}>
               <${Avatar} user=${u} size="lg" />
               <span>${u.name}</span>
             </button>`,

@@ -168,6 +168,12 @@ export const MIGRATIONS = [
   UPDATE tours SET baubles_revealed = 1 WHERE status = 'finished';
   ALTER TABLE ratings DROP COLUMN golden;
   `,
+  // v3: a child's PIN is optional, switched on per child by an admin. Children
+  // who already have one keep needing it. Grown-ups always need a password.
+  // An empty secret_hash means no PIN has been set.
+  `
+  ALTER TABLE users ADD COLUMN pin_required INTEGER NOT NULL DEFAULT 1;
+  `,
 ];
 
 function cleanParams(params) {
